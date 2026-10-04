@@ -1,9 +1,11 @@
 import argparse
-from lib.keyword_search import search_command
+from lib.keyword_search import search_command, build_command
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
+
+    subparsers.add_parser("build", help="Build the inverted index")
 
     search_parser = subparsers.add_parser("search", help="Search movies using keywords")
     search_parser.add_argument("query", type=str, help="Search query")
@@ -11,11 +13,15 @@ def main() -> None:
     args = parser.parse_args()
 
     match args.command:
+        case "build":
+            print("Building inverted index...")
+            build_command()
+            print("Inverted index built successfully...")
         case "search":
             print(f"Searching for: {args.query}")
             results = search_command(args.query)
             for i, res in enumerate(results):
-                print(f"{i}. {res['title']}")
+                print(f"{res['id']}: {res['title']}")
         case _:
             parser.print_help()
 

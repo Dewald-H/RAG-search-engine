@@ -1,17 +1,79 @@
+
+import os
+import pickle
 import string
+from collections import defaultdict
 from nltk.stem import PorterStemmer
-from .search_utils import DEFAULT_SEARCH_LIMIT, STOPWORDS_PATH, load_movies
+from .search_utils import (
+    CACHE_DIR,
+    DEFAULT_SEARCH_LIMIT,
+    STOPWORDS_PATH,
+    load_movies,
+)
+
+class InvertedIndex:
+    def __init__(self) -> None:
+        self.index = defaultdict(set)
+        self.docmap: dict[int, dict] = {}
+        self.index_path = os.path.join(CACHE_DIR, "index.pkl")
+        self.docmap_path = os.path.join(CACHE_DIR, "docmap.pkl")
+
+    def build(self) -> None:
+        for movie in load_movies():
+            doc_id = movie["id"]
+            self.docmap[doc_id] = movie
+            text = f"{movie['title']} {movie['description']}"
+            self.__add_document(doc_id, text)
+
+    def save(self) -> None:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(self.index_path, "wb") as index_file:
+            pickle.dump(self.index, index_file)
+        with open(self.docmap_path, "wb") as docmap_file:
+            pickle.dump(self.docmap, docmap_file)
+
+    def load(self) -> None:
+        if not os.path.isfile(self.index_path):
+            raise FileNotFoundError(f"Index file not found: {self.index_path}")
+        if not os.path.isfile(self.docmap_path):
+            raise FileNotFoundError(f"Document map file not found: {self.docmap_path}")
+        with open(self.index_path, "rb") as index_file:
+            self.index = pickle.load(index_file)
+        with open(self.docmap_path, "rb") as docmap_file:
+            self.docmap = pickle.load(docmap_file)
+
+    def get_documents(self, term: str) -> list[int]:
+        return sorted(self.index.get(term, set()))
+
+    def __add_document(self, doc_id: int, text: str) -> None:
+        for token in tokenize_text(text):
+            self.index[token].add(doc_id)
+
+def build_command() -> None:
+    index = InvertedIndex()
+    index.build()
+    index.save()
 
 def search_command(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list[dict]:
-    movies = load_movies()
+    index = InvertedIndex()
+    try:
+        index.load()
+    except FileNotFoundError as error:
+        print(f"Error: {error}")
+        raise SystemExit(1)
+
+    if limit <= 0:
+        return []
     results = []
-    for movie in movies:
-        query_tokens = tokenize_text(query)
-        title_tokens = tokenize_text(movie["title"])
-        if has_matching_token(query_tokens, title_tokens):
-            results.append(movie)
-            if len(results) >= limit:
-                break
+    seen_doc_ids = set()
+    for token in tokenize_text(query):
+        for doc_id in index.get_documents(token):
+            if doc_id in seen_doc_ids:
+                continue
+            seen_doc_ids.add(doc_id)
+            results.append(index.docmap[doc_id])
+            if len(results) >= min(limit, DEFAULT_SEARCH_LIMIT):
+                return results
     return results
 
 def has_matching_token(query_tokens: list[str], title_tokens: list[str]) -> bool:

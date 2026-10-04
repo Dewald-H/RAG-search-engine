@@ -37,7 +37,7 @@ DATA_PATH = os.path.join(PROJECT_ROOT, "data", "movies.json")
 STOPWORDS_PATH = os.path.join(PROJECT_ROOT, "data", "stopwords.txt")
 # GOLDEN_DATASET_PATH = os.path.join(PROJECT_ROOT, "data", "golden_dataset.json")
 
-# CACHE_DIR = os.path.join(PROJECT_ROOT, "cache")
+CACHE_DIR = os.path.join(PROJECT_ROOT, "cache")
 
 # DEFAULT_CHUNK_SIZE = 200
 # DEFAULT_CHUNK_OVERLAP = 1
