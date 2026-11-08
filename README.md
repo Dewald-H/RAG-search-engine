@@ -135,7 +135,7 @@ Here's an example mapping words to the document IDs where they appear:
 
 Using an inverted index is fast: each token lookup is O(1) on average. Building the index is slower because we still have to read and tokenize every document once.
 
-#### Term Frequency
+### Term Frequency
 
 Term frequency (TF) measures how often a word occurs in a document.
 
@@ -148,7 +148,7 @@ Term frequencies:
 
 This is a signal that students is probably more important than salmon in this document.
 
-#### Inverse Document Frequency (IDF)
+### Inverse Document Frequency (IDF)
 
 Inverse document frequency is a way of handling common words that are specific to a given dataset, not just generic stop words.
 
@@ -175,7 +175,7 @@ math.log((total_doc_count + 1) / (term_match_doc_count + 1))
 
 The +1 values prevent division by zero when a term doesn't appear in any documents.
 
-#### TF-IDF
+### TF-IDF
 
 TF-IDF combines term frequency and inverse document frequency into one relevance score.
 
@@ -214,3 +214,69 @@ Document 1 ("The Terminator") - 3.9 - has the rare cyborg term.
 Document 2 ("Ted") - 0.1 - has only the common bear term.
 
 The movie that's actually about a cyborg bear ranks highest, and cyborg matters more than bear in a dataset where bear is common.
+
+## Keyword Search
+
+### BM25
+
+While TF-IDF is a good start, there's a keyword ranking algorithm called Okapi BM25 that performs even better. BM25 addresses three problems with basic TF-IDF:
+
+1. Better IDF calculation: More stable scoring for rare and common terms
+2. Term frequency saturation: Prevents terms from dominating by appearing too often
+3. Document length normalization: Accounts for long and short documents
+
+__The IDF Problem:__
+In basic TF-IDF, IDF is calculated as log(N / df):
+- N = total number of documents in the collection
+- df = document frequency (how many documents contain this term)
+- log = logarithm function (reduces the impact of very large numbers)
+
+The problems with this formula are:
+- Division by zero: When df = 0 (we "solved" this by adding 1 to both the numerator and denominator)
+- Unstable rare terms: Very rare terms get extremely high scores
+- Zero scores: Terms that appear in every document can bottom out at 0
+
+__BM25 IDF Solution:__
+BM25 uses a more stable IDF formula:
+```text
+IDF = log((N - df + 0.5) / (df + 0.5) + 1)
+```
+Let's break down the reasoning behind each piece, starting with the core ratio:
+```text
+(N - df + 0.5) / (df + 0.5)
+```
+
+This compares the documents that ___don't contain__ the term against documents that __do contain__ it.
+- Numerator (N - df + 0.5): Documents without the term, plus smoothing
+- Denominator (df + 0.5): Documents with the term, plus smoothing
+
+The smoothing part of this formula is where we add 0.5 to the numerator and denominator, then add 1 to the division result. This avoids division by 0 and ensures IDF is always positive.
+
+### Term Frequency Saturation
+
+Term frequency saturation prevents a single term from dominating search results just because it appears many times.
+
+In basic TF-IDF, a word that appears 100 times gets 10x more weight than a word that appears 10 times. That can create bad rankings:
+Query: "bear hunting"
+- Document A: "bear bear bear bear" → 4 matches
+- Document B: "bear hunting guide for beginners" → 2 matches
+
+With basic TF, Document A gets a much higher score despite probably being less useful!
+
+BM25 uses diminishing returns – after a certain point, additional occurrences matter less. The formula for this is as follows:
+```text
+tf_component = (tf * (k1 + 1)) / (tf + k1)
+```
+
+k1 is a tunable parameter that controls the diminishing return; a common value is 1.5. Here's how different TF values get saturated:
+| Occurrences | Basic TF | BM25 TF (k1 = 1.5) |
+| ----------- | -------- | ------------------ |
+| 1           | 1        | 1.0                |
+| 2           | 2        | 1.4                |
+| 5           | 5        | 1.9                |
+| 10          | 10       | 2.2                |
+| 20          | 20       | 2.3                |
+
+Notice how BM25 grows much slower: the first few occurrences matter the most.
+
+

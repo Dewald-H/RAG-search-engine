@@ -1,5 +1,5 @@
-
 import os
+import math
 import pickle
 import string
 from collections import defaultdict
@@ -10,6 +10,7 @@ from .search_utils import (
     DEFAULT_SEARCH_LIMIT,
     STOPWORDS_PATH,
     load_movies,
+    BM25_K1,
 )
 
 class InvertedIndex:
@@ -46,7 +47,6 @@ class InvertedIndex:
             self.index = pickle.load(index_file)
         with open(self.docmap_path, "rb") as docmap_file:
             self.docmap = pickle.load(docmap_file)
-        # Check this file exists before opening it, then load it:
         if not os.path.isfile(self.term_frequencies_path):
             raise FileNotFoundError(
                 f"Term frequencies file not found: {self.term_frequencies_path}"
@@ -60,6 +60,19 @@ class InvertedIndex:
     def get_tf(self, doc_id: int, term: str) -> int:
         return self.term_frequencies.get(doc_id, Counter()).get(term, 0)
 
+    def get_bm25_idf(self, term: str) -> float:
+        total_doc_count = len(self.docmap)
+        document_frequency = len(self.get_documents(term))
+        return math.log(
+            (total_doc_count - document_frequency + 0.5)
+            / (document_frequency + 0.5)
+            + 1
+        )
+
+    def get_bm25_tf(self, doc_id: int, term: str, k1: float = BM25_K1) -> float:
+        tf = self.get_tf(doc_id, term)
+        return (tf * (k1 + 1)) / (tf + k1)
+
     def __add_document(self, doc_id: int, text: str) -> None:
         for token in tokenize_text(text):
             self.index[token].add(doc_id)
@@ -70,6 +83,18 @@ def tokenize_term(term: str) -> str:
     if len(tokens) != 1:
         raise ValueError("Expected input that tokenizes to exactly one token")
     return tokens[0]
+
+def bm25_idf_command(term: str) -> float:
+    index = InvertedIndex()
+    index.load()
+    token = tokenize_term(term)
+    return index.get_bm25_idf(token)
+
+def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
+    index = InvertedIndex()
+    index.load()
+    token = tokenize_term(term)
+    return index.get_bm25_tf(doc_id, token, k1)
 
 def build_command() -> None:
     index = InvertedIndex()
