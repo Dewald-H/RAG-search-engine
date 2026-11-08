@@ -3,6 +3,7 @@ import os
 import pickle
 import string
 from collections import defaultdict
+from collections import Counter
 from nltk.stem import PorterStemmer
 from .search_utils import (
     CACHE_DIR,
@@ -15,8 +16,10 @@ class InvertedIndex:
     def __init__(self) -> None:
         self.index = defaultdict(set)
         self.docmap: dict[int, dict] = {}
+        self.term_frequencies: dict[int, Counter] = {}
         self.index_path = os.path.join(CACHE_DIR, "index.pkl")
         self.docmap_path = os.path.join(CACHE_DIR, "docmap.pkl")
+        self.term_frequencies_path = os.path.join(CACHE_DIR, "term_frequencies.pkl")
 
     def build(self) -> None:
         for movie in load_movies():
@@ -31,6 +34,8 @@ class InvertedIndex:
             pickle.dump(self.index, index_file)
         with open(self.docmap_path, "wb") as docmap_file:
             pickle.dump(self.docmap, docmap_file)
+        with open(self.term_frequencies_path, "wb") as frequencies_file:
+            pickle.dump(self.term_frequencies, frequencies_file)
 
     def load(self) -> None:
         if not os.path.isfile(self.index_path):
@@ -41,13 +46,30 @@ class InvertedIndex:
             self.index = pickle.load(index_file)
         with open(self.docmap_path, "rb") as docmap_file:
             self.docmap = pickle.load(docmap_file)
+        # Check this file exists before opening it, then load it:
+        if not os.path.isfile(self.term_frequencies_path):
+            raise FileNotFoundError(
+                f"Term frequencies file not found: {self.term_frequencies_path}"
+            )
+        with open(self.term_frequencies_path, "rb") as frequencies_file:
+            self.term_frequencies = pickle.load(frequencies_file)
 
     def get_documents(self, term: str) -> list[int]:
         return sorted(self.index.get(term, set()))
 
+    def get_tf(self, doc_id: int, term: str) -> int:
+        return self.term_frequencies.get(doc_id, Counter()).get(term, 0)
+
     def __add_document(self, doc_id: int, text: str) -> None:
         for token in tokenize_text(text):
             self.index[token].add(doc_id)
+            self.term_frequencies.setdefault(doc_id, Counter())[token] += 1
+
+def tokenize_term(term: str) -> str:
+    tokens = tokenize_text(term)
+    if len(tokens) != 1:
+        raise ValueError("Expected input that tokenizes to exactly one token")
+    return tokens[0]
 
 def build_command() -> None:
     index = InvertedIndex()
