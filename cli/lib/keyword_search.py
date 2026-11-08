@@ -11,6 +11,7 @@ from .search_utils import (
     STOPWORDS_PATH,
     load_movies,
     BM25_K1,
+    BM25_B,
 )
 
 class InvertedIndex:
@@ -18,9 +19,11 @@ class InvertedIndex:
         self.index = defaultdict(set)
         self.docmap: dict[int, dict] = {}
         self.term_frequencies: dict[int, Counter] = {}
+        self.doc_lengths: dict[int, int] = {}
         self.index_path = os.path.join(CACHE_DIR, "index.pkl")
         self.docmap_path = os.path.join(CACHE_DIR, "docmap.pkl")
         self.term_frequencies_path = os.path.join(CACHE_DIR, "term_frequencies.pkl")
+        self.doc_lengths_path = os.path.join(CACHE_DIR, "doc_lengths.pkl")
 
     def build(self) -> None:
         for movie in load_movies():
@@ -37,6 +40,8 @@ class InvertedIndex:
             pickle.dump(self.docmap, docmap_file)
         with open(self.term_frequencies_path, "wb") as frequencies_file:
             pickle.dump(self.term_frequencies, frequencies_file)
+        with open(self.doc_lengths_path, "wb") as lengths_file:
+            pickle.dump(self.doc_lengths, lengths_file)
 
     def load(self) -> None:
         if not os.path.isfile(self.index_path):
@@ -53,6 +58,10 @@ class InvertedIndex:
             )
         with open(self.term_frequencies_path, "rb") as frequencies_file:
             self.term_frequencies = pickle.load(frequencies_file)
+        if not os.path.isfile(self.doc_lengths_path):
+            raise FileNotFoundError(f"Document lengths file not found: {self.doc_lengths_path}")
+        with open(self.doc_lengths_path, "rb") as lengths_file:
+            self.doc_lengths = pickle.load(lengths_file)
 
     def get_documents(self, term: str) -> list[int]:
         return sorted(self.index.get(term, set()))
@@ -69,12 +78,44 @@ class InvertedIndex:
             + 1
         )
 
-    def get_bm25_tf(self, doc_id: int, term: str, k1: float = BM25_K1) -> float:
+    def get_bm25_tf(
+        self, doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B
+    ) -> float:
         tf = self.get_tf(doc_id, term)
-        return (tf * (k1 + 1)) / (tf + k1)
+        avg_doc_length = self.__get_avg_doc_length()
+        if avg_doc_length == 0:
+            length_normalization = 1.0
+        else:
+            length_normalization = (1 - b) + b * (
+                self.doc_lengths.get(doc_id, 0) / avg_doc_length
+            )
+        return (tf * (k1 + 1)) / (tf + k1 * length_normalization)
+
+    def bm25(self, doc_id: int, term: str) -> float:
+        return self.get_bm25_tf(doc_id, term) * self.get_bm25_idf(term)
+
+    def bm25_search(
+        self, query: str, limit: int = DEFAULT_SEARCH_LIMIT
+    ) -> list[tuple[dict, float]]:
+        query_tokens = tokenize_text(query)
+        scores = {}
+        for doc_id in self.docmap:
+            total_score = sum(self.bm25(doc_id, token) for token in query_tokens)
+            scores[doc_id] = total_score
+        ranked_doc_ids = sorted(
+            scores, key=lambda doc_id: scores[doc_id], reverse=True
+        )[:limit]
+        return [(self.docmap[doc_id], scores[doc_id]) for doc_id in ranked_doc_ids]
+
+    def __get_avg_doc_length(self) -> float:
+        if not self.doc_lengths:
+            return 0.0
+        return sum(self.doc_lengths.values()) / len(self.doc_lengths)
 
     def __add_document(self, doc_id: int, text: str) -> None:
-        for token in tokenize_text(text):
+        tokens = tokenize_text(text)
+        self.doc_lengths[doc_id] = len(tokens)
+        for token in tokens:
             self.index[token].add(doc_id)
             self.term_frequencies.setdefault(doc_id, Counter())[token] += 1
 
@@ -90,11 +131,13 @@ def bm25_idf_command(term: str) -> float:
     token = tokenize_term(term)
     return index.get_bm25_idf(token)
 
-def bm25_tf_command(doc_id: int, term: str, k1: float = BM25_K1) -> float:
+def bm25_tf_command(
+    doc_id: int, term: str, k1: float = BM25_K1, b: float = BM25_B
+) -> float:
     index = InvertedIndex()
     index.load()
     token = tokenize_term(term)
-    return index.get_bm25_tf(doc_id, token, k1)
+    return index.get_bm25_tf(doc_id, token, k1, b)
 
 def build_command() -> None:
     index = InvertedIndex()

@@ -279,4 +279,36 @@ k1 is a tunable parameter that controls the diminishing return; a common value i
 
 Notice how BM25 grows much slower: the first few occurrences matter the most.
 
+### Document Length Normalization
 
+Document length normalization prevents longer documents from getting an unfair advantage over shorter, more focused ones. Longer documents contain more words, which can artificially boost their scores:
+Query: "bear"
+- Document A: "Boots is a silly wizard bear"
+- Document B: "Ted is a wonderful, amazing, fantastic human who has a stuffed bear that loves honey, salmon, picnics, and hanging out with other bears in the woods. Ted's bear is so nice to hang out with Ted all day long."
+
+Document B has higher term frequencies just because it's longer, not because it's more relevant!
+
+BM25 adjusts term frequency based on document length:
+```text
+# Length normalization factor
+length_norm = 1 - b + b * (doc_length / avg_doc_length)
+
+# Apply to term frequency
+tf_component = (tf * (k1 + 1)) / (tf + k1 * length_norm)
+```
+
+Core Ratio: doc_length / avg_doc_length
+This ratio tells us how this document's length compares to the average document length in the dataset:
+| Ratio | Meaning              | Effect    |
+| ----- | -------------------- | --------- |
+| = 1.0 | Average length       | No change |
+| > 1.0 | Longer than average  | Penalized |
+| < 1.0 | Shorter than average | Boosted   |
+
+b is a tunable parameter that controls how much document length affects the score.
+- If b = 0, length normalization is always 1.
+- If b = 1, full normalization is applied.
+
+The key idea:
+- Long documents get higher length_norm and are penalized (lower scores).
+- Short documents get lower length_norm and are boosted (higher scores).
