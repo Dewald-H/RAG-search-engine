@@ -485,3 +485,24 @@ Embedding models learn to create vectors during training. The training process d
 
 Because our model we use was trained using cosine similarity, we should also use cosine similarity for search in this project.
 
+### Query Embeddings
+
+We need to convert user queries into vectors. That way we can compare the query to the documents. For example, say we have these vectors in our document vector store:
+```text
+[1,2,3]
+[4,5,6]
+[7,8,9]
+```
+
+Which one is closest to the query "bear"?
+... It's impossible to say without first converting "bear" into the same kind of vector. So, "bear" –> [2, 3, 4] (for example).
+Now, what's closest to [2, 3, 4]? We can use vector math to find out!
+
+Remember that embedding models handle many preprocessing tasks automatically:
+- Case-insensitive: "FUNNY" and "funny" get similar embeddings.
+- Punctuation-robust: "movies!" and "movies" are nearly identical.
+- Whitespace-tolerant: Extra spaces are handled gracefully.
+
+This means we can use minimal preprocessing for queries – just basic cleaning like stripping whitespace.
+
+__You must use the same embedding model for both documents and queries.__ Different models create incompatible vector spaces. Everything in Magical Vector Land is relative. The word "king" might embed to [0.5, 0.2, 0.1] in one model and [0.6, 0.3, 0.2] in another.
