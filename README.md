@@ -361,3 +361,127 @@ For this project's purposes, there isn't much to gain by training our own model 
 - Provides good quality for most use cases
 - Allows local execution – no internet required after download
 
+Choosing the right embedding model matters for semantic search performance. Different models excel in different scenarios, and the choice affects speed, quality, and resource requirements.
+
+If you want to do further reading you can go and differentiate between:
+- General Purpose Models (Broad semantic understanding across domains)
+- Domain-Specific Models (Specialized knowledge like medical, legal, scientific)
+- Multilingual Models (Data in multiple languages in the same search system)
+
+### Vector Operations & Vector Math
+
+Vectors are lists of numbers that represent points in space. The interesting part is that semantically similar words have vectors that are close together. That means we need vector math to measure how close two vectors are.
+
+#### Vector Addition
+
+Vector addition is useful for combining concepts. For example: "I want a result that's like this and like that."
+
+With vector addition, we just add the corresponding elements of two vectors together.
+```text
+[0.5, -0.2,  0.8]
++
+[0.1,  0.9, -0.3]
+=
+[0.6,  0.7,  0.5]
+```
+
+"The Great Bear" embeds to [0.5, -0.2, 0.8] (Animation, Adventure, Family). "Back Country" embeds to [0.1, 0.9, -0.3] (Horror, Thriller, Survival). Add them together and we get [0.6, 0.7, 0.5], a mix of those genres: Family, Adventure, and Horror.
+
+#### Vector Subtraction
+
+Vector subtraction is useful for removing concepts. For example: "I want a result that's like this but not that."
+
+```text
+[0.5, -0.2,  0.8]
+-
+[0.1,  0.9, -0.3]
+=
+[0.4, -1.1,  1.1]
+```
+
+"The Great Bear" embeds to [0.5, -0.2, 0.8] (Animation, Adventure, Family). If we subtract "The Revenant," which embeds to [0.1, 0.9, -0.3] (Horror, Thriller, Survival), we get [0.4, -1.1, 1.1], representing Family Adventure but not Horror or Survival.
+
+#### Dimensions
+
+Vectors are lists of numbers that represent coordinates in space... cool. 2D space is easy: "3 units right, 2 units up" is [3, 2]. 3D is also pretty easy; we just add a z coordinate: "3 units right, 2 units up, 1 unit forward" is [3, 2, 1].
+
+The problem is that two or three dimensions isn't nearly enough to represent much semantic meaning. Semantic embeddings often have 300+ dimensions.
+
+```text
+Yes, I know there aren't 300 dimensions (that we know of?!) in the physical universe, but in the mathematical world of vectors, we can have as many dimensions as we want. It's still just a list of numbers.
+```
+
+Example:
+```text
+"The Great Bear" → [0.2, -0.8, 0.1, 0.7, -0.3, ...]
+"Ted"            → [0.1, -0.9, 0.2, 0.6, -0.2, ...]
+"Backcountry"    → [0.8, 0.1, -0.5, 0.2, 0.9, ...]
+```
+
+These vectors might have 300+ dimensions, but the key idea is the same: distance in this space represents semantic similarity.
+
+```text
+Visualizing 300 dimensions is basically impossible. Geoffrey Hinton, often considered the "Godfather of AI," suggested that the way to visualize 14-dimensional vectors is to visualize a 3D space and say "Fourteen!" to yourself very loudly... and we're dealing with way more than 14 dimensions here.
+```
+
+#### Dot Product Similarity
+
+One method for measuring similarity between embeddings is the dot product.
+
+The dot product measures how much two vectors point in the same direction. It's calculated by multiplying corresponding elements and summing the results. Say we want the dot product of these two vectors:
+```text
+[.8, .5, .5]
+[.5, .4, .6]
+```
+
+First we multiply each pair of corresponding elements:
+```text
+.8 × .5 = 0.4
+.5 × .4 = 0.2
+.5 × .6 = 0.3
+```
+
+Then we sum those products:
+```text
+0.4 + 0.2 + 0.3 = 0.9
+```
+
+The final result is 0.9. The more similar the vectors are, the higher the dot product will be. If they point in opposite directions, the dot product will be negative.
+
+#### Cosine Similarity
+
+Dot product has a problem: it's affected by vector magnitude. Vectors have both direction and magnitude (size). Direction is the important part for semantic similarity, but length can affect vector operations. For example,  two vectors in a 2D space ([1,1], [2,2]) can have identical direction but different magnitudes.
+
+In semantic search, we usually don't care about vector magnitude, just direction. Magnitude can represent "confidence" or "strength." For example, say we search for "positive Paddington reviews." We probably want both of these in the results set:
+- "Paddington is good" (lower magnitude)
+- "Paddington is SO AMAZING" (higher magnitude)
+
+__Cosine similarity__ solves this by measuring the angle between vectors, ignoring their length. For example, the dot product of these two vectors:
+```text
+[0.6, 0.8] (magnitude = 1.0)
+[3.0, 4.0] (magnitude = 5.0)
+```
+is `5.0`
+
+The vectors point in exactly the same direction (same type of movie), but the dot product is heavily influenced by magnitude. For our purposes, we want to ignore magnitude and focus on direction.
+
+Cosine similarity measures the cosine of the angle between two vectors, meaning it only cares about their direction. This value conventionally ranges from -1.0 to 1.0:
+- 1.0: Vectors point in exactly the same direction (perfectly similar)
+- 0.0: Vectors are perpendicular (no similarity)
+- -1.0: Vectors point in opposite directions (perfectly dissimilar)
+
+The formula is as follows:
+```text
+cosine_similarity = dot_product(A, B) / (magnitude(A) * magnitude(B))
+```
+
+And it works in two steps:
+1. __Calculate similarity:__ The dot product measures how much vectors align.
+2. __Remove length bias:__ Dividing by magnitudes removes the effect of vector size.
+
+Why Cosine Similarity? Why not some other similarity metric? The answer is that we want to use __the same metric that our embedding model was trained on.__
+
+Embedding models learn to create vectors during training. The training process determines which similarity metric usually works best.
+
+Because our model we use was trained using cosine similarity, we should also use cosine similarity for search in this project.
+
