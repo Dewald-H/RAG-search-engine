@@ -312,3 +312,52 @@ b is a tunable parameter that controls how much document length affects the scor
 The key idea:
 - Long documents get higher length_norm and are penalized (lower scores).
 - Short documents get lower length_norm and are boosted (higher scores).
+
+## Semantic Search
+
+Keyword and metadata search are useful, but they have some serious limits. Have you ever searched "baggins" on Netflix and gotten "The Hobbit"? Keyword search can't do that unless the word "baggins" appears in the title, description, cast, or other searchable metadata.
+
+Semantic search can find results where words have similar meaning, not just similar spelling. It can find relevant documents even when they don't contain your exact search terms.
+
+For Example:
+
+Query: "exciting adventure"
+Keyword Search
+- Searches for: "exciting" AND "adventure"
+- Misses: Movies described as a "thrilling journey"
+Semantic Search
+- Understands: You want action-packed films
+- Finds: Movies with "gripping," "suspenseful," "journey"
+
+When is semantic search better?
+- Synonym matching: "Happy movies" → finds "joyful" or "uplifting" films
+- Conceptual queries: "Movies about friendship" → finds films exploring character bonds
+- Natural language: "What bear movies are good for kids?" → understands family-friendly content
+
+When is keyword search better?
+- Exact terms: Medical codes or phrases like "COVID-19"
+- Proper nouns: Specific titles like "The Matrix"
+- Technical jargon: Programming terms like "dependency injection"
+
+### Embeddings
+
+The tool that powers semantic search is embeddings: numerical representations of text that capture meaning.
+
+Specifically, our embeddings are vectors: a fancy word for a __list of numbers__. You can think of a vector as a point in space, or as a direction and a magnitude from the origin point `(0, 0)`.
+
+Embedding happens when we take a piece of text and convert it into a vector.
+
+The idea is that the __distance__ between vectors represents how similar the meanings of the words are. King and queen are very similar, so their vectors are close together. Human is less similar, so its vector is further away.
+
+`Vector values are often normalized to a smaller floating-point range, such as -1.0 to 1.0, so they're easier to compare.`
+
+### Embedding Models
+
+Training a model to convert text into vectors takes a lot of data and computation. The model takes up a massive amount of text and learns patterns about how words and phrases relate to each other.
+
+For this project's purposes, there isn't much to gain by training our own model from scratch. We use a pre-trained embedding model called `all-MiniLM-L6-v2` because it:
+- Runs fast on any computer
+- Has a small size (~80 MB, not including standard dependencies)
+- Provides good quality for most use cases
+- Allows local execution – no internet required after download
+
