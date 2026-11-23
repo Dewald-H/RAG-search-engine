@@ -506,3 +506,10 @@ Remember that embedding models handle many preprocessing tasks automatically:
 This means we can use minimal preprocessing for queries – just basic cleaning like stripping whitespace.
 
 __You must use the same embedding model for both documents and queries.__ Different models create incompatible vector spaces. Everything in Magical Vector Land is relative. The word "king" might embed to [0.5, 0.2, 0.1] in one model and [0.6, 0.3, 0.2] in another.
+
+### Locality-Sensitive Hashing
+
+Checking every single vector in our dataset for every query is really slow. Locality Sensitive Hashing (LSH) offers a clever solution: pre-group similar vectors into "buckets" using a special hash function. Then, when we search for similar vectors, we check only those in the same bucket.
+
+LSH is a tradeoff: it speeds up searches but can miss some similar vectors. In ML terms, you get lower __recall__. Use LSH when speed matters more than perfect accuracy.
+

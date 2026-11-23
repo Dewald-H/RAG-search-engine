@@ -5,6 +5,7 @@ from sentence_transformers import SentenceTransformer
 
 from .search_utils import (
     CACHE_DIR,
+    DEFAULT_SEARCH_LIMIT,
     MOVIE_EMBEDDINGS_PATH,
     SEMANTIC_MODEL_NAME,
     load_movies,
@@ -47,6 +48,41 @@ class SemanticSearch:
                 return self.embeddings
         return self.build_embeddings(documents)
 
+    def search(self, query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list[dict]:
+        if self.embeddings is None:
+            raise ValueError("No embeddings loaded. Call `load_or_create_embeddings` first.")
+        if limit <= 0:
+            return []
+
+        query_embedding = self.generate_embedding(query)
+        scored_documents = [
+            (
+                cosine_similarity(query_embedding, document_embedding),
+                self.documents[index],
+            )
+            for index, document_embedding in enumerate(self.embeddings)
+        ]
+        scored_documents.sort(key=lambda result: result[0], reverse=True)
+        return [
+            {
+                "score": score,
+                "title": document["title"],
+                "description": document["description"],
+            }
+            for score, document in scored_documents[:limit]
+        ]
+
+
+def cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
+    dot_product = np.dot(vec1, vec2)
+    norm1 = np.linalg.norm(vec1)
+    norm2 = np.linalg.norm(vec2)
+
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+
+    return float(dot_product / (norm1 * norm2))
+
 
 def verify_model() -> None:
     semantic_search = SemanticSearch()
@@ -78,3 +114,13 @@ def verify_embeddings() -> None:
     print(
         f"Embeddings shape: {embeddings.shape[0]} vectors in {embeddings.shape[1]} dimensions"
     )
+
+
+def semantic_search(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> None:
+    semantic_searcher = SemanticSearch()
+    documents = load_movies()
+    semantic_searcher.load_or_create_embeddings(documents)
+    results = semantic_searcher.search(query, limit)
+    for rank, result in enumerate(results, start=1):
+        print(f"{rank}. {result['title']} (score: {result['score']:.4f})")
+        print(f"  {result['description']}\n")
