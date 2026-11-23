@@ -513,3 +513,17 @@ Checking every single vector in our dataset for every query is really slow. Loca
 
 LSH is a tradeoff: it speeds up searches but can miss some similar vectors. In ML terms, you get lower __recall__. Use LSH when speed matters more than perfect accuracy.
 
+### Vector Databases
+
+We've implemented semantic search by storing embeddings in Python lists and calculating similarities one by one. This works for small datasets, but what happens when you have millions or billions of documents? Then you use vector databases.
+
+Unlike a relational database like MySQL, which stores structured data in tables, a vector database is designed specifically for storing and searching high-dimensional vectors efficiently. Vector databases offer:
+- Fast similarity search: Sub-linear time complexity using indexing
+- Persistent storage: Embeddings saved to disk
+- Distributed architecture: Handle more data than a single machine can store in RAM
+- Concurrent access: Multiple users can search simultaneously
+
+Vector databases also use specialized indexing techniques to speed up similarity searches, such as:
+- HNSW: Hierarchical navigable small world
+- IVF: Inverted File Flat Vector
+- LSH: Locality-sensitive hashing
