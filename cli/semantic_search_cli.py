@@ -3,11 +3,18 @@ import argparse
 from lib.semantic_search import (
     embed_query_text,
     embed_text,
+    chunk_text,
+    semantic_chunk_text,
     semantic_search,
     verify_embeddings,
     verify_model,
 )
-from lib.search_utils import DEFAULT_SEARCH_LIMIT
+from lib.search_utils import (
+    DEFAULT_CHUNK_OVERLAP,
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_SEMANTIC_CHUNK_SIZE,
+    DEFAULT_SEARCH_LIMIT,
+)
 
 
 def main() -> None:
@@ -32,6 +39,40 @@ def main() -> None:
     search_parser.add_argument(
         "--limit", type=int, default=DEFAULT_SEARCH_LIMIT, help="Maximum number of results"
     )
+    chunk_parser = subparsers.add_parser(
+        "chunk", help="Split text into fixed-size word chunks"
+    )
+    chunk_parser.add_argument("text", type=str, help="Text to split into chunks")
+    chunk_parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=DEFAULT_CHUNK_SIZE,
+        help="Number of words per chunk",
+    )
+    chunk_parser.add_argument(
+        "--overlap",
+        type=int,
+        default=DEFAULT_CHUNK_OVERLAP,
+        help="Number of words shared between adjacent chunks",
+    )
+    semantic_chunk_parser = subparsers.add_parser(
+        "semantic-chunk", help="Split text into sentence-based chunks"
+    )
+    semantic_chunk_parser.add_argument(
+        "text", type=str, help="Text to split into semantic chunks"
+    )
+    semantic_chunk_parser.add_argument(
+        "--max-chunk-size",
+        type=int,
+        default=DEFAULT_SEMANTIC_CHUNK_SIZE,
+        help="Maximum number of sentences per chunk",
+    )
+    semantic_chunk_parser.add_argument(
+        "--overlap",
+        type=int,
+        default=0,
+        help="Number of sentences shared between adjacent chunks",
+    )
     args = parser.parse_args()
 
     match args.command:
@@ -45,6 +86,18 @@ def main() -> None:
             verify_embeddings()
         case "search":
             semantic_search(args.query, args.limit)
+        case "chunk":
+            chunks = chunk_text(args.text, args.chunk_size, args.overlap)
+            print(f"Chunking {len(args.text)} characters")
+            for number, chunk in enumerate(chunks, start=1):
+                print(f"{number}. {chunk}")
+        case "semantic-chunk":
+            chunks = semantic_chunk_text(
+                args.text, args.max_chunk_size, args.overlap
+            )
+            print(f"Semantically chunking {len(args.text)} characters")
+            for number, chunk in enumerate(chunks, start=1):
+                print(f"{number}. {chunk}")
         case _:
             parser.print_help()
 

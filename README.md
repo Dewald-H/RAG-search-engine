@@ -527,3 +527,90 @@ Vector databases also use specialized indexing techniques to speed up similarity
 - HNSW: Hierarchical navigable small world
 - IVF: Inverted File Flat Vector
 - LSH: Locality-sensitive hashing
+
+## Chunking
+
+We've embedded entire movie descriptions as single units. But what happens when the documents we want to search are much longer? This is where chunking becomes essential for effective semantic search.
+
+Short descriptions work just fine:
+```text
+Ted: John Bennett's childhood wish brings his teddy bear to life.
+```
+
+Things get complicated when we have long documents, like a full review:
+```text
+Ted is a 2012 comedy film that follows John Bennett, played by Mark Wahlberg,
+whose childhood wish magically brings his teddy bear Ted to life. The film
+explores themes of friendship, growing up, and responsibility as John struggles
+to balance his relationship with Ted and his girlfriend Lori.
+
+The movie opens with young John making a wish on a shooting star, and through
+some unexplained magic, Ted comes to life. Fast forward 27 years, and John
+is now an adult who still lives with his talking teddy bear. The film's humor
+comes largely from the contrast between Ted's cute appearance and his crude,
+adult behavior.
+
+Seth MacFarlane, creator of Family Guy, both voices Ted and directs the film.
+The movie was a commercial success, grossing over $549 million worldwide
+against a $50 million budget. A sequel, Ted 2, was released in 2015.
+The film's special effects, particularly the CGI used to bring Ted to life,
+were praised by critics...
+```
+
+If we keep this entire document in a single "chunk," we run into several problems:
+- __Semantic dilution:__ The embedding tries to capture every topic at once
+- __Token limits:__ Models have a limit to what they can fit in one embedding effectively
+- __Poor precision:__ Specific concepts get "averaged out"
+- __Irrelevant matches:__ Parts of the document may match queries poorly
+
+Chunking solves these problems by splitting long documents into smaller pieces. For example, maybe we could break up the review document paragraph by paragraph.
+
+Then a question about "Ted movie money" might only match the last paragraph, where the review actually talks about box office performance.
+
+### Fixed-Size Chunking
+
+The simplest chunking approach splits text into fixed-size pieces based on character count, word count, or token count. The advantages of this naïve approach are:
+1. __Predictable size:__ All chunks are roughly the same length
+2. __Simple implementation:__ Easy to understand and implement
+3. __Fast runtime performance:__ Fast chunking with minimal computation
+4. __Token control:__ Can ensure chunks fit model limits
+
+### Chunk Overlap
+
+Fixed-size chunking is simple, sure, but it runs the risk of breaking up important context. For example, this document:
+```text
+In the climactic scene, the bear attack was terrifying. The stunning and innovative special effects led to record-breaking sales.
+```
+
+could be chunked like this:
+- In the climactic scene, the bear attack was
+- terrifying. The stunning and innovative special effects led (What was terrifying? What did special effects lead to?)
+- to record-breaking sales. (What had record-breaking sales?)
+
+Chunk overlap solves this by creating chunks that share words to preserve context across boundaries. For example, we could chunk like this instead:
+- In the climactic scene, the bear attack was
+- bear attack was terrifying. The stunning and innovative special effects (The bear attack was terrifying.)
+- special effects led to record-breaking sales (The special effects led to record-breaking sales.)
+
+So how do you know how aggressive your overlap should be? There's no one-size-fits-all answer, so make it configurable and test it on your data! But a good rule of thumb for many use cases is about 20% overlap.
+
+### Semantic Chunking
+
+Word-based chunking with overlap helps preserve context, but it still splits text at arbitrary word boundaries. For example:
+- "Ted explores themes of friendship"
+- "of friendship and growing up"
+- "growing up while John must"
+- "John must choose between his"
+
+Notice how "Ted explores themes" gets separated from "of friendship and growing up"? The chunks don't follow the author's intended meaning
+
+__Semantic chunking__ respects natural language structure like sentences and paragraphs. Each chunk contains __complete thoughts__ as the author organized them. Instead of splitting at random words, we split at natural breaks like sentences or paragraphs.
+
+- "Ted is a 2012 comedy film directed by Seth MacFarlane."
+- "The story follows John Bennett and his magical teddy bear."
+- "The film explores themes of friendship and growing up."
+
+```text
+You can still use overlap with semantic chunking. This preserves both meaning and context continuity.
+```
+

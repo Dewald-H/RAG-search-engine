@@ -1,11 +1,15 @@
 import os
+import re
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
 from .search_utils import (
     CACHE_DIR,
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_CHUNK_OVERLAP,
     DEFAULT_SEARCH_LIMIT,
+    DEFAULT_SEMANTIC_CHUNK_SIZE,
     MOVIE_EMBEDDINGS_PATH,
     SEMANTIC_MODEL_NAME,
     load_movies,
@@ -124,3 +128,36 @@ def semantic_search(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> None:
     for rank, result in enumerate(results, start=1):
         print(f"{rank}. {result['title']} (score: {result['score']:.4f})")
         print(f"  {result['description']}\n")
+
+
+def chunk_text(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_CHUNK_OVERLAP,) -> list[str]:
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be a positive integer")
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("Overlap must be non-negative and smaller than chunk size")
+
+    words = text.split()
+    step = chunk_size - overlap
+    return [
+        " ".join(words[start : start + chunk_size])
+        for start in range(0, len(words), step)
+    ]
+
+def semantic_chunk_text(text: str, max_chunk_size: int = DEFAULT_SEMANTIC_CHUNK_SIZE, overlap: int = 0,) -> list[str]:
+    if max_chunk_size <= 0:
+        raise ValueError("Maximum chunk size must be a positive integer")
+    if overlap < 0 or overlap >= max_chunk_size:
+        raise ValueError(
+            "Overlap must be non-negative and smaller than maximum chunk size"
+        )
+
+    sentences = [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[.!?])\s+", text.strip())
+        if sentence.strip()
+    ]
+    step = max_chunk_size - overlap
+    return [
+        " ".join(sentences[start : start + max_chunk_size])
+        for start in range(0, len(sentences), step)
+    ]
