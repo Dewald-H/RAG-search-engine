@@ -1089,3 +1089,63 @@ Why Should We Care About Recall?
 The tradeoff:
 Higher recall often means lower precision. Retrieving more documents increases the chance of including irrelevant ones.
 The key is finding the right balance for your use case. This is as much of a product question as it is a technical one.
+
+### F1 Score
+
+Precision and recall often pull in opposite directions. So, how do you optimize for both simultaneously?
+
+The answer is F1 score – a single metric that balances precision and recall when both are equally important.
+
+F1 score is the harmonic mean of precision and recall. It gives you one number that represents the overall performance of your search system.
+```text
+f1 = 2 * (precision * recall) / (precision + recall)
+```
+
+The "harmonic" mean is often better than a "regular" mean (average) because it punishes extreme disparities more:
+| Precision | Recall | Mean | F1 Score |
+| --------- | ------ | ---- | -------- |
+| 100%      | 100%   | 100% | 100%     |
+| 50%       | 50%    | 50%  | 50%      |
+| 90%       | 30%    | 60%  | 45%      |
+| 75%       | 25%    | 50%  | 37.5%    |
+| 100%      | 0%     | 50%  | 0%       |
+
+F1 encourages you to improve both metrics! A system that's great at precision but terrible at recall gets a lower F1 score. F1 is perfect when:
+- Precision and recall are equally important
+- You want a single metric to optimize
+- You're comparing different systems
+
+However, if one metric matters more than the other, consider weighted F-scores or just focus on the more important metric directly.
+
+### LLM Evaluation
+
+Manual evaluation is slow. Automated metrics miss nuance.
+
+Can an LLM "manually" judge search quality... automatically? For example, can we use a prompt like this?
+
+```text
+prompt = f"""Rate how relevant each result is to this query:
+
+Query: "{query}"
+Results: {format_results(results)}
+
+Rate each 0-3 where:
+- 3: Highly relevant
+- 2: Relevant
+- 1: Marginally relevant
+- 0: Not relevant"""
+```
+
+It turns out, the LLM can produce reasonable scores, but what's even more helpful is that building this kind of system forces you to define what "good" means.
+
+To create an LLM judge, you must:
+- Define clear evaluation criteria
+- Specify what makes a result relevant
+- Articulate your quality standards
+
+This clarity improves your entire evaluation system, even if you end up not using the LLM.
+
+An LLM as a judge is not going to be as good as a human expert, so why use one?
+- __Speed and scale:__ You can evaluate much larger datasets faster. This means for critical tasks, you can use an LLM as a judge in production to catch possible bad answers before they're provided to the user.
+- __Cost:__ While human experts are better and necessary, they can't look at every single result. LLMs can be helpful in finding problematic areas so that the human experts know where to focus.
+- __Development:__ It would be hard to develop a search system if you had to ask an expert if each change helped. In many domains, such as legal or medical, a carefully created LLM judge may be more accurate than a software engineer.

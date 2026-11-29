@@ -57,6 +57,11 @@ def main() -> None:
         choices=["individual", "batch", "cross_encoder"],
         help="LLM re-ranking method",
     )
+    rrf_parser.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="Evaluate final search results with an LLM",
+    )
 
     args = parser.parse_args()
 
@@ -135,6 +140,13 @@ def main() -> None:
                     f"Semantic Rank: {semantic_rank if semantic_rank is not None else '-'}"
                 )
                 print(f"   {document['description'][:100]}...")
+
+            if args.evaluate:
+                evaluation_scores = hybrid_search.evaluate_results(query, results)
+                for rank, (result, score) in enumerate(
+                    zip(results, evaluation_scores), start=1
+                ):
+                    print(f"{rank}. {result['document']['title']}: {score}/3")
         case _:
             parser.print_help()
 

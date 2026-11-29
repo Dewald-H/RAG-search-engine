@@ -305,3 +305,52 @@ class HybridSearch:
             key=lambda result: result["cross_encoder_score"],
             reverse=True,
         )
+
+    def evaluate_results(self, query: str, results: list[dict]) -> list[int]:
+        formatted_results = "\n".join(
+            f'{index}. {result["document"].get("title", "")} - '
+            f'{result["document"].get("description", "")}'
+            for index, result in enumerate(results, start=1)
+        )
+        prompt = (
+            "Rate how relevant each result is to this query on a 0-3 scale:\n\n"
+            f'Query: "{query}"\n\n'
+            "Results:\n"
+            f"{formatted_results}\n\n"
+            "Scale:\n"
+            "- 3: Highly relevant\n"
+            "- 2: Relevant\n"
+            "- 1: Marginally relevant\n"
+            "- 0: Not relevant\n\n"
+            "Do NOT give any numbers other than 0, 1, 2, or 3.\n\n"
+            "Return ONLY the scores in the same order you were given the documents. "
+            "Return a valid JSON list, nothing else. For example:\n\n"
+            "[2, 0, 3, 2, 0, 1]"
+        )
+
+        client = self.get_openrouter_client()
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "user", "content": prompt}
+        ]
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=messages,
+        )
+
+        text = (response.choices[0].message.content or "").strip()
+        try:
+            scores = json.loads(text)
+        except json.JSONDecodeError:
+            return [0] * len(results)
+
+        if not isinstance(scores, list):
+            return [0] * len(results)
+
+        normalized_scores = [
+            score if isinstance(score, int) and 0 <= score <= 3 else 0
+            for score in scores
+        ]
+        if len(normalized_scores) < len(results):
+            normalized_scores.extend([0] * (len(results) - len(normalized_scores)))
+
+        return normalized_scores[:len(results)]
