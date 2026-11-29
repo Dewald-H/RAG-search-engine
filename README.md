@@ -701,3 +701,98 @@ Advanced methods (like ColBERT or late chunking) are worth considering when:
 - You have significant compute and storage resources at your disposal ([7 trillion dollars? please?](https://news.ycombinator.com/item?id=39310563)).
 - Standard approaches aren't meeting your accuracy requirements.
 - You're working with complex, nuanced text where context is critical.
+
+## Hybrid Search
+
+We've built two search systems:
+1. Keyword Search
+2. Semantic Search
+
+But which is better? Well, it depends on the type of query:
+| Query Type  | Example Query     | Keyword Search          | Semantic Search                  | Winner       |
+| ----------- | ----------------- | ----------------------- | -------------------------------- | ------------ |
+| Exact title | "The Revenant"    | ✓ Perfect match         | ✗ May rank others higher         | **Keyword**  |
+| Year        | "2015"            | ✓ Finds all 2015 movies | ✗ Misses without "2015" in text  | **Keyword**  |
+| Concept     | "family friendly" | ✗ Needs exact words     | ✓ Finds Paddington, Brother Bear | **Semantic** |
+| Theme       | "survival movies" | ✗ Needs "survival" word | ✓ Understands concept            | **Semantic** |
+
+Keyword search results for "bear attack" might be:
+1. Backcountry (has "bear" + "attack")
+2. (no other results – too specific!)
+
+Semantic search results for "bear attack" might be:
+1. The Revenant (understands "mauled by grizzly")
+2. Backcountry (bear attack)
+3. Grizzly Man (dangerous bear interactions)
+
+Each System Has Blind Spots
+
+Keyword search can't handle:
+- Synonyms: "film" vs. "movie"
+- Concepts: "uplifting" vs. "feel-good"
+- Context: "bank" (river vs. financial)
+
+Semantic search can't handle:
+- Exact strings: Model numbers, IDs
+- Rare terms: New slang, names
+- Precision: "Toy Story 3" vs. "Toy Story"
+
+So if keyword search is better in some cases and semantic search is better in others... which should we use?
+
+The answer is both! It's called Hybrid Search – we run both search methods and then combine their results intelligently.
+
+We expect different search methods to perform better on different types of queries. Here are some of the common ones:
+1. Known-Item Searches: The user knows the exact title or name they want. Keyword search is usually best.
+    - "The Revenant"
+    - "Paddington 2"
+    - "Leonardo DiCaprio movies"
+
+2. Topical Searches: The user describes a concept or theme they are interested in. Semantic search is usually best.
+    - "survival in wilderness"
+    - "family friendly comedies"
+    - "psychological thrillers"
+
+3. Exploratory Searches: The user is browsing broadly without a specific item in mind. Either method can be best, depending on specificity.
+    - "good movies to watch"
+    - "recent releases"
+    - "award winners"
+
+### Score Normalization
+
+What if we could choose to use BM25 and semantic search by combining them? That'd be really powerful.
+
+The problem is that we can't directly compare BM25 and semantic scores because they're on different scales:
+- BM25: 0–100+
+- Cosine: 0–1
+
+To fix this we normalize the scores.
+
+#### Min-Max Normalization
+
+The simplest approach is to scale all scores to the range 0–1 using __min-max normalization__. This rescales the scores based on the minimum and maximum values in the set, with the minimum score becoming 0 and the maximum score becoming 1.
+
+1. Start with the list of scores.
+2. Find the minimum and maximum scores.
+3. For each score, calculate its normalized value: (score - min_score) / (max_score - min_score)
+
+For example, say we have these scores:
+```text
+[15.2, 8.7, 6.3, 2.1]
+```
+- min_score = 2.1
+- max_score = 15.2
+
+The formula is then applied as follows:
+```text
+(15.2 - 2.1) / (15.2 - 2.1) = 1.00
+(8.7  - 2.1) / (15.2 - 2.1) = 0.50
+(6.3  - 2.1) / (15.2 - 2.1) = 0.32
+(2.1  - 2.1) / (15.2 - 2.1) = 0.00
+```
+
+And this is the resulting normalized list:
+```text
+[1.00, 0.50, 0.32, 0.00]
+```
+
+If we normalize our BM25 and semantic scores to the same 0–1 range using min-max normalization, we can then combine them effectively.
