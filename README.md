@@ -878,3 +878,73 @@ The k parameter (a constant) controls how much more weight we give to higher-ran
 ```text
 A good "default" value for k is around 60; this tends to work well across many datasets and queries.
 ```
+
+## LLMs
+
+Search has a problem and that is that users aren't expert query-crafters.
+- "funny british bear" → Paddington
+- "that bear movie with the guy from titanic" → The Revenant
+
+Large Language Models (LLMs) can help bridge this gap. LLMs are super useful in search – they can be used before or after the actual search takes place. We focus on using LLMs before the search to help improve the query itself.
+
+1. User enters a query.
+2. LLM processes the query:
+    - Fixes typos
+    - Expands meaning
+    - Breaks apart complex queries
+    - Adds missing context
+3. Search is performed with the improved query.
+4. Results are returned.
+
+### OpenRouter API
+
+For our purposes, we don't need to be super specific about which LLM we use. Any decent, modern model should work. What we want is:
+- An API that we can easily call from Python code
+- A model of sufficient quality for search query enhancement, with a generous enough free tier
+
+We use OpenRouter, a single gateway that exposes hundreds of models behind an __OpenAI-compatible API__. That means we can use the official openai Python SDK to talk to it, a skill that transfers to nearly every other provider.
+
+### Spell Correction
+
+Typos can kill search results. "Padington" ranks extremely low in keyword search, even though the user clearly wanted "Paddington."
+
+We fix the user's spelling for them with AI before we run the search.
+
+"Old-school" spell-checkers are often based on dictionaries and simple if/then rules. They can catch common typos, but they have a big limitation: they lack context awareness. For example, the word "read" is a typo in this sentence:
+```text
+That's a bright read carpet.
+```
+But it's correct in this one:
+```text
+I love to read books.
+```
+Luckily, a decent LLM will catch these kinds of errors.
+
+### Query Rewriting
+
+Users often describe what they want in messy, informal ways. We transform their intent into better search queries. For example, users might type:
+- "that bear movie where leo gets attacked"
+- "movie about bear in london with marmalade"
+- "scary movie with bear from few years ago"
+
+But what search engines need to perform well are specific, concise queries. For example:
+- "The Revenant Leonardo DiCaprio bear attack"
+- "Paddington London marmalade"
+- "bear horror movie 2015-2020"
+
+LLMs have approximate knowledge of many things... so the better models are pretty good at transforming vague user input into more specific, searchable terms.
+
+### Query Expansion
+
+Sometimes users are too specific. They search for "grizzly" and miss other movies about other kinds of bears.
+
+Query expansion adds related terms to the query to catch even more relevant results.
+
+Types of Expansion:
+1. Synonyms
+    - "funny" → "comedy humorous amusing"
+2. Broaden
+    - "grizzly" → "grizzly bear animal"
+3. Related
+    - "family" → "family kids children animated"
+
