@@ -796,3 +796,85 @@ And this is the resulting normalized list:
 ```
 
 If we normalize our BM25 and semantic scores to the same 0–1 range using min-max normalization, we can then combine them effectively.
+
+### Weighted Combination
+
+When The normalized scores are ready, we can combine them using the following formula to create a new weighted hybrid score based on the BM25 (keyword) and semantic scores:
+```python
+def hybrid_score(bm25_score: float, semantic_score: float, alpha: float = 0.5) -> float:
+    return alpha * bm25_score + (1 - alpha) * semantic_score
+```
+
+alpha (or "α") is just a constant that we can use to dynamically control the weighting between the two scores:
+```text
+α = 1.0: [████████████████████] 100% Keyword
+α = 0.7: [██████████████------] 70% Keyword, 30% Semantic
+α = 0.5: [██████████----------] 50/50 Split
+α = 0.2: [████----------------] 20% Keyword, 80% Semantic
+α = 0.0: [--------------------] 100% Semantic
+```
+
+We want to choose an alpha that seems to work well for the query type. For example:
+| Query Type  | Example         | Chosen Alpha | Reason                      |
+| ----------- | --------------- | ------------ | --------------------------- |
+| Exact match | "The Revenant"  | 0.8          | Title search needs keywords |
+| Conceptual  | "family movies" | 0.2          | Meaning matters more        |
+| Mixed       | "2015 comedies" | 0.5          | Both year AND concept       |
+
+This is why it's so important to tune your search system's constants based on the types of data and queries you're working with in your application! It's not a one-size-fits-all solution, but building configurability into your system allows you to adjust it as needed.
+
+### Reciprocal Rank Fusion
+
+Score normalization can be messy. Min-max normalization doesn't work well with major outliers, or if the data you're combining has different kinds of distributions.
+
+__Reciprocal Rank Fusion (RRF)__ skips scores entirely.
+```python
+def rrf_score(rank: int, k: int = 60) -> float:
+    return 1 / (k + rank)
+```
+
+It uses rankings instead of scores. A ranking is just a position in a list, so instead of:
+- Document A = 15.2
+- Document B = 8.7
+- Document C = 6.3
+
+We use numbered ranks:
+- Document A = 1st
+- Document B = 2nd
+- Document C = 3rd
+
+Example Result Set:
+
+Say we run a query through keyword and semantic search, and get these score-based results:
+BM25:
+- Brother Bear (15.2)
+- Jungle Book (8.7)
+- Paddington (6.3)
+Semantic:
+- Paddington (0.8)
+- Brother Bear (0.7)
+- We Bare Bears (0.6)
+
+We can use the rrf_score function to convert these into rrf rankings:
+BM25:
+- Brother Bear – 1 / (60 + 1) = 0.0164
+- Jungle Book – 1 / (60 + 2) = 0.0161
+- Paddington – 1 / (60 + 3) = 0.0159
+Semantic:
+- Paddington – 1 / (60 + 1) = 0.0164
+- Brother Bear – 1 / (60 + 2) = 0.0161
+- We Bare Bears – 1 / (60 + 3) = 0.0159
+
+To create a hybrid ranking, we can just sum the RRF scores for each document across both result sets:
+- Brother Bear: 0.0164 + 0.0161 = 0.0325
+- Paddington: 0.0164 + 0.0159 = 0.0323
+- Jungle Book: 0.0161
+- We Bare Bears: 0.0159
+
+The k parameter (a constant) controls how much more weight we give to higher-ranked results vs. lower-ranked ones.
+- Lower __k__ values like __20__: Gives more weight to top-ranked results, creating a steep drop-off in scores.
+- Higher __k__ values like __100__: Creates a more gradual decline, giving lower-ranked results more influence.
+
+```text
+A good "default" value for k is around 60; this tends to work well across many datasets and queries.
+```
