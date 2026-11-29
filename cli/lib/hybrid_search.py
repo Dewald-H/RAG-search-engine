@@ -1,4 +1,12 @@
+import json
 import os
+import re
+import time
+
+from dotenv import load_dotenv
+from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
+from sentence_transformers import CrossEncoder
 
 from .keyword_search import InvertedIndex
 from .semantic_search import ChunkedSemanticSearch
@@ -127,3 +135,173 @@ class HybridSearch:
             reverse=True,
         )
         return ranked[:limit]
+
+    def get_openrouter_client(self) -> OpenAI:
+        load_dotenv()
+        api_key = os.environ.get("OPENROUTER_API_KEY")
+        if not api_key:
+            raise RuntimeError("OPENROUTER_API_KEY environment variable not set")
+        return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+
+    def enhance_query(self, query: str, method: str) -> str:
+        if method not in ("spell", "rewrite", "expand"):
+            return query
+
+        if method == "spell":
+            prompt = (
+                "Fix any spelling errors in the user-provided movie search query below.\n"
+                "Correct only clear, high-confidence typos. Do not rewrite, add, remove, or reorder words.\n"
+                "Preserve punctuation and capitalization unless a change is required for a typo fix.\n"
+                "If there are no spelling errors, or if you're unsure, output the original query unchanged.\n"
+                "Output only the final query text, nothing else.\n"
+                f'User query: "{query}"'
+            )
+        elif method == "rewrite":
+            prompt = (
+                "Rewrite the user-provided movie search query below to be more specific and searchable.\n\n"
+                "Consider:\n"
+                "- Common movie knowledge (famous actors, popular films)\n"
+                "- Genre conventions (horror = scary, animation = cartoon)\n"
+                "- Keep the rewritten query concise (under 10 words)\n"
+                "- Use a Google-style search query specific enough to yield relevant results\n"
+                "- Don't use boolean logic\n\n"
+                "Examples:\n"
+                '- "that bear movie where leo gets attacked" -> "The Revenant Leonardo DiCaprio bear attack"\n'
+                '- "movie about bear in london with marmalade" -> "Paddington London marmalade"\n'
+                '- "scary movie with bear from few years ago" -> "bear horror movie 2015-2020"\n\n'
+                "If you cannot improve the query, output the original unchanged.\n"
+                "Output only the rewritten query text, nothing else.\n\n"
+                f'User query: "{query}"'
+            )
+        else:
+            prompt = (
+                "Expand the user-provided movie search query below with related terms.\n\n"
+                "Add synonyms and related concepts that might appear in movie descriptions.\n"
+                "Keep expansions relevant and focused.\n"
+                "Output only the additional terms; they will be appended to the original query.\n\n"
+                "Examples:\n"
+                '- "scary bear movie" -> "scary horror grizzly bear movie terrifying film"\n'
+                '- "action movie with bear" -> "action thriller bear chase fight adventure"\n'
+                '- "comedy with bear" -> "comedy funny bear humor lighthearted"\n\n'
+                f'User query: "{query}"'
+            )
+
+        client = self.get_openrouter_client()
+        messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": prompt}]
+        response = client.chat.completions.create(model="openrouter/free", messages=messages)
+        enhanced = (response.choices[0].message.content or "").strip()
+        if method == "expand" and enhanced:
+            return f"{query} {enhanced}".strip()
+        return enhanced if enhanced else query
+
+    def rerank_individual(
+        self, query: str, results: list[dict], delay_seconds: float = 3
+    ) -> list[dict]:
+        client = self.get_openrouter_client()
+
+        for index, result in enumerate(results):
+            document = result["document"]
+            prompt = (
+                "Rate how well this movie matches the search query.\n\n"
+                f'Query: "{query}"\n'
+                f'Movie: {document.get("title", "")} - {document.get("description", "")}\n\n'
+                "Consider:\n"
+                "- Direct relevance to query\n"
+                "- User intent (what they're looking for)\n"
+                "- Content appropriateness\n\n"
+                "Rate 0-10 (10 = perfect match).\n"
+                "Output ONLY the number in your response, no other text or explanation.\n\n"
+                "Score:"
+            )
+            messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": prompt}]
+            response = client.chat.completions.create(model="openrouter/free", messages=messages)
+            text = (response.choices[0].message.content or "").strip()
+            match = re.search(r"(?:10(?:\.0*)?|(?:[0-9])(?:\.\d+)?)", text)
+            score = float(match.group(0)) if match else 0.0
+            result["rerank_score"] = min(max(score, 0.0), 10.0)
+
+            if index < len(results) - 1:
+                time.sleep(delay_seconds)
+
+        return sorted(results, key=lambda result: result["rerank_score"], reverse=True)
+
+    def rerank_batch(self, query: str, results: list[dict]) -> list[dict]:
+        doc_list = "\n".join(
+            f'{result["document"].get("id", "")}: '
+            f'{result["document"].get("title", "")} - '
+            f'{result["document"].get("description", "")}'
+            for result in results
+        )
+        prompt = (
+            "Rank the movies listed below by relevance to the following search query.\n\n"
+            f'Query: "{query}"\n\n'
+            "Movies:\n"
+            f"{doc_list}\n\n"
+            "Return the movie IDs in order of relevance, best match first.\n\n"
+            "Your response must be a raw JSON array of integers.\n"
+            "Do not wrap the JSON in Markdown. Do not use a ```json code block.\n"
+            "Do not include any explanatory text.\n\n"
+            "For example:\n"
+            "[75, 12, 34, 2, 1]\n\n"
+            "Ranking:"
+        )
+
+        client = self.get_openrouter_client()
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "user", "content": prompt}
+        ]
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=messages,
+        )
+
+        text = (response.choices[0].message.content or "").strip()
+        try:
+            ranked_ids = json.loads(text)
+        except json.JSONDecodeError:
+            return results
+
+        if not isinstance(ranked_ids, list):
+            return results
+
+        rank_by_id = {
+            movie_id: rank
+            for rank, movie_id in enumerate(ranked_ids, start=1)
+            if isinstance(movie_id, int)
+        }
+
+        fallback_rank = len(rank_by_id) + 1
+        reranked_results = []
+        for result in results:
+            movie_id = result["document"].get("id")
+            rerank_rank = rank_by_id.get(movie_id, fallback_rank)
+            fallback_rank += 1
+            result["rerank_rank"] = rerank_rank
+            reranked_results.append(result)
+
+        return sorted(reranked_results, key=lambda result: result["rerank_rank"])
+
+    def rerank_cross_encoder(self, query: str, results: list[dict]) -> list[dict]:
+        pairs = [
+            [
+                query,
+                f'{result["document"].get("title", "")} - '
+                f'{result["document"].get("description", "")}',
+            ]
+            for result in results
+        ]
+
+        cross_encoder = CrossEncoder(
+            "cross-encoder/ms-marco-TinyBERT-L2-v2",
+            device="cpu",
+        )
+        scores = cross_encoder.predict(pairs)
+
+        for result, score in zip(results, scores):
+            result["cross_encoder_score"] = float(score)
+
+        return sorted(
+            results,
+            key=lambda result: result["cross_encoder_score"],
+            reverse=True,
+        )

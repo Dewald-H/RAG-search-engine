@@ -948,3 +948,55 @@ Types of Expansion:
 3. Related
     - "family" → "family kids children animated"
 
+## Re-Ranking
+
+Our search might find 100 movies, but users only look at the __top 5__. We need those 5 to be really good.
+
+Vector Search Isn't Enough:
+
+Vector search is like using a book's summary to answer questions about it. A summary is sometimes good enough to answer basic questions, and admittedly, it's fast and easy to use. If the summary doesn't have the answer, sometimes it's at least good enough to let you know if the full book might have it. But summaries miss details, nuance, and context that only the full text can provide.
+
+The solution is Two-Stage search:
+1. __Stage 1:__ Fast BM25/cosine similarity search finds the top ~25 documents
+2. __Stage 2:__ Slow re-ranking finds the best 5 from those ~25 candidates
+
+Re-ranking works because it considers the __query and full documents together__ to determine relevance. Unlike vector search (which pre-computes document embeddings) and BM25 (keyword matching), re-ranking waits until it has both the user's query and the full documents to do its work.
+
+It's accurate, but it's __much slower__ – we can't pre-cache anything. So, we eliminate the majority of documents quickly with vector/keyword search, then do expensive re-ranking only on the most promising candidates.
+
+### LLMs For Re-Ranking
+
+The massive training data a good LLM goes through will typically understand some nuance that traditional scoring misses:
+- "family-friendly" → knows "Paddington" is more relevant than "The Revenant"
+- "like Paddington" → understands tone and style
+- "not too scary" → can judge content appropriateness
+
+LLMs are slow and expensive to run on large data sets, but their built-in knowledge, reasoning, and short-term memory make them great for working with a small set of full documents.
+
+### LLM Batch Re-Ranking
+
+Using LLMs for re-ranking individual search results is fairly straightforward. LLM batch re-ranking scores all the candidate documents for a query in a single LLM call.
+
+When you have many documents to process, calling the LLM individually for each one can be slow and expensive. We're re-processing the system prompt and query with each call, and adding latency for each individual request.
+
+Even if we ignore speed and cost, the quality of the results can suffer when we re-rank documents individually because it's scoring each independently on an arbitrary scale. By giving it all the documents, we can ask it to simply rank them, which means they'll always be compared against each other in the same context.
+
+### Cross-Encoder Re-Ranking
+
+A second approach to re-ranking is to use a cross-encoder. Our semantic search embeddings were created with a bi-encoder, which embeds queries and documents separately so that we can use cosine similarity to get a relevance score.
+
+A cross-encoder does the same thing, but embeds the query and document as a single input to produce a relevance score directly. The output is the score – no need to compute cosine similarity.
+
+Cross-encoders see the full context of how the query and document interact, so they can catch subtle relationships that bi-encoders miss.
+
+Re-Ranking Speed:
+
+One big advantage of cross-encoders is that they are much faster and cheaper than LLMs, as they do not require the same level of computational resources. Instead of using a tool with all the capabilities of an LLM, this type of re-ranker can only do one thing: take in a query and document pair and output a relevance score.
+
+In other words, it's a regression model.
+
+Fine-Tuning Cross-Encoders:
+
+The second major advantage of cross-encoders is that they can be fine-tuned on your specific domain relatively easily. You can train them on your own query-document pairs to learn the exact relevance patterns for your use case, and they are cheaper and faster than LLMs.
+
+A fast way to get up and running with a re-ranker is to use the `Cohere API` or one of its competitors. Typically these APIs use cross-encoders.
