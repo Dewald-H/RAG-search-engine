@@ -1,3 +1,4 @@
+import json
 import os
 import re
 
@@ -6,6 +7,8 @@ from sentence_transformers import SentenceTransformer
 
 from .search_utils import (
     CACHE_DIR,
+    CHUNK_EMBEDDINGS_PATH,
+    CHUNK_METADATA_PATH,
     DEFAULT_CHUNK_SIZE,
     DEFAULT_CHUNK_OVERLAP,
     DEFAULT_SEARCH_LIMIT,
@@ -17,8 +20,8 @@ from .search_utils import (
 
 
 class SemanticSearch:
-    def __init__(self) -> None:
-        self.model = SentenceTransformer(SEMANTIC_MODEL_NAME)
+    def __init__(self, model_name: str = SEMANTIC_MODEL_NAME) -> None:
+        self.model = SentenceTransformer(model_name)
         self.embeddings: np.ndarray | None = None
         self.documents: list[dict] | None = None
         self.document_map: dict[int, dict] = {}
@@ -157,7 +160,134 @@ def semantic_chunk_text(text: str, max_chunk_size: int = DEFAULT_SEMANTIC_CHUNK_
         if sentence.strip()
     ]
     step = max_chunk_size - overlap
-    return [
-        " ".join(sentences[start : start + max_chunk_size])
-        for start in range(0, len(sentences), step)
-    ]
+    chunks = []
+    start = 0
+    while start < len(sentences):
+        chunks.append(" ".join(sentences[start : start + max_chunk_size]))
+        if start + max_chunk_size >= len(sentences):
+            break
+        start += step
+    return chunks
+
+
+class ChunkedSemanticSearch(SemanticSearch):
+    def __init__(self, model_name: str = SEMANTIC_MODEL_NAME) -> None:
+        super().__init__(model_name)
+        self.chunk_embeddings: np.ndarray | None = None
+        self.chunk_metadata: list[dict] | None = None
+
+    def build_chunk_embeddings(self, documents: list[dict]) -> np.ndarray:
+        self.documents = documents
+        self.document_map = {document["id"]: document for document in documents}
+        all_chunks: list[str] = []
+        chunk_metadata: list[dict] = []
+
+        for movie_idx, document in enumerate(self.documents):
+            description = document["description"]
+            if not description.strip():
+                continue
+
+            document_chunks = semantic_chunk_text(
+                description,
+                max_chunk_size=DEFAULT_SEMANTIC_CHUNK_SIZE,
+                overlap=1,
+            )
+            total_chunks = len(document_chunks)
+            for chunk_idx, chunk in enumerate(document_chunks):
+                all_chunks.append(chunk)
+                chunk_metadata.append(
+                    {
+                        "movie_idx": movie_idx,
+                        "chunk_idx": chunk_idx,
+                        "total_chunks": total_chunks,
+                    }
+                )
+
+        self.chunk_embeddings = self.model.encode(
+            all_chunks, show_progress_bar=True
+        )
+        self.chunk_metadata = chunk_metadata
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        np.save(CHUNK_EMBEDDINGS_PATH, self.chunk_embeddings)
+        with open(CHUNK_METADATA_PATH, "w", encoding="utf-8") as metadata_file:
+            json.dump(
+                {"chunks": chunk_metadata, "total_chunks": len(all_chunks)},
+                metadata_file,
+                indent=2,
+            )
+        return self.chunk_embeddings
+
+    def load_or_create_chunk_embeddings(
+        self, documents: list[dict]
+    ) -> np.ndarray:
+        self.documents = documents
+        self.document_map = {document["id"]: document for document in documents}
+        expected_chunk_count = sum(
+            len(
+                semantic_chunk_text(
+                    document["description"],
+                    max_chunk_size=DEFAULT_SEMANTIC_CHUNK_SIZE,
+                    overlap=1,
+                )
+            )
+            for document in documents
+            if document["description"].strip()
+        )
+        if os.path.exists(CHUNK_EMBEDDINGS_PATH) and os.path.exists(
+            CHUNK_METADATA_PATH
+        ):
+            with open(CHUNK_METADATA_PATH, "r", encoding="utf-8") as metadata_file:
+                metadata = json.load(metadata_file)
+            if metadata.get("total_chunks") == expected_chunk_count:
+                self.chunk_embeddings = np.load(CHUNK_EMBEDDINGS_PATH)
+                if len(self.chunk_embeddings) == expected_chunk_count:
+                    self.chunk_metadata = metadata["chunks"]
+                    return self.chunk_embeddings
+        return self.build_chunk_embeddings(documents)
+
+    def search_chunks(self, query: str, limit: int = 10) -> list[dict]:
+        if self.chunk_embeddings is None or self.chunk_metadata is None:
+            raise ValueError(
+                "No chunk embeddings loaded. Call `load_or_create_chunk_embeddings` first."
+            )
+        if self.documents is None:
+            raise ValueError("No documents loaded for chunk search")
+        if limit <= 0:
+            return []
+
+        query_embedding = self.generate_embedding(query)
+        chunk_scores = []
+        for chunk_idx, chunk_embedding in enumerate(self.chunk_embeddings):
+            metadata = self.chunk_metadata[chunk_idx]
+            chunk_scores.append(
+                {
+                    "chunk_idx": metadata["chunk_idx"],
+                    "movie_idx": metadata["movie_idx"],
+                    "score": cosine_similarity(query_embedding, chunk_embedding),
+                }
+            )
+
+        movie_scores = {}
+        for chunk_score in chunk_scores:
+            movie_idx = chunk_score["movie_idx"]
+            if (
+                movie_idx not in movie_scores
+                or chunk_score["score"] > movie_scores[movie_idx]
+            ):
+                movie_scores[movie_idx] = chunk_score["score"]
+
+        ranked_movies = sorted(
+            movie_scores.items(), key=lambda item: item[1], reverse=True
+        )[:limit]
+        results = []
+        for movie_idx, score in ranked_movies:
+            document = self.documents[movie_idx]
+            results.append(
+                {
+                    "id": document["id"],
+                    "title": document["title"],
+                    "document": document["description"][:100],
+                    "score": round(score, 3),
+                }
+            )
+        return results

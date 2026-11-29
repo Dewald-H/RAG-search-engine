@@ -614,3 +614,12 @@ __Semantic chunking__ respects natural language structure like sentences and par
 You can still use overlap with semantic chunking. This preserves both meaning and context continuity.
 ```
 
+### Chunked Semantic Embeddings
+
+Creating Embeddings for the chunks. This is the foundation for a more useful search system: it can find relevant sections inside longer documents.
+
+Creating embeddings for chunks instead of full documents lets us find specific relevant sections within longer texts. That's crucial for RAG systems when documents are too large, too broad, or too noisy to embed as one unit.
+
+```text
+This is very similar to the embeddings we created for full documents, but it's a little trickier because we need to map chunks back to their original documents.
+```

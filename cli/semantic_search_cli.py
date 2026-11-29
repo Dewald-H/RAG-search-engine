@@ -1,6 +1,7 @@
 import argparse
 
 from lib.semantic_search import (
+    ChunkedSemanticSearch,
     embed_query_text,
     embed_text,
     chunk_text,
@@ -14,6 +15,7 @@ from lib.search_utils import (
     DEFAULT_CHUNK_SIZE,
     DEFAULT_SEMANTIC_CHUNK_SIZE,
     DEFAULT_SEARCH_LIMIT,
+    load_movies,
 )
 
 
@@ -38,6 +40,18 @@ def main() -> None:
     search_parser.add_argument("query", type=str, help="Natural language search query")
     search_parser.add_argument(
         "--limit", type=int, default=DEFAULT_SEARCH_LIMIT, help="Maximum number of results"
+    )
+    chunked_search_parser = subparsers.add_parser(
+        "search-chunked", help="Search movies using chunk embeddings"
+    )
+    chunked_search_parser.add_argument(
+        "query", type=str, help="Natural language search query"
+    )
+    chunked_search_parser.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_SEARCH_LIMIT,
+        help="Maximum number of results",
     )
     chunk_parser = subparsers.add_parser(
         "chunk", help="Split text into fixed-size word chunks"
@@ -73,6 +87,9 @@ def main() -> None:
         default=0,
         help="Number of sentences shared between adjacent chunks",
     )
+    subparsers.add_parser(
+        "embed-chunks", help="Generate and cache embeddings for movie chunks"
+    )
     args = parser.parse_args()
 
     match args.command:
@@ -86,6 +103,14 @@ def main() -> None:
             verify_embeddings()
         case "search":
             semantic_search(args.query, args.limit)
+        case "search-chunked":
+            documents = load_movies()
+            semantic_searcher = ChunkedSemanticSearch()
+            semantic_searcher.load_or_create_chunk_embeddings(documents)
+            results = semantic_searcher.search_chunks(args.query, args.limit)
+            for i, result in enumerate(results, start=1):
+                print(f"\n{i}. {result['title']} (score: {result['score']:.4f})")
+                print(f"   {result['document']}...")
         case "chunk":
             chunks = chunk_text(args.text, args.chunk_size, args.overlap)
             print(f"Chunking {len(args.text)} characters")
@@ -98,6 +123,11 @@ def main() -> None:
             print(f"Semantically chunking {len(args.text)} characters")
             for number, chunk in enumerate(chunks, start=1):
                 print(f"{number}. {chunk}")
+        case "embed-chunks":
+            documents = load_movies()
+            semantic_searcher = ChunkedSemanticSearch()
+            embeddings = semantic_searcher.load_or_create_chunk_embeddings(documents)
+            print(f"Generated {len(embeddings)} chunked embeddings")
         case _:
             parser.print_help()
 
