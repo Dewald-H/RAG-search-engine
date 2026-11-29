@@ -154,16 +154,29 @@ def semantic_chunk_text(text: str, max_chunk_size: int = DEFAULT_SEMANTIC_CHUNK_
             "Overlap must be non-negative and smaller than maximum chunk size"
         )
 
+    cleaned_text = text.strip()
+    if not cleaned_text:
+        return []
+
     sentences = [
         sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+", text.strip())
+        for sentence in re.split(r"(?<=[.!?])\s+", cleaned_text)
         if sentence.strip()
     ]
+    if len(sentences) == 1 and not sentences[0].endswith((".", "!", "?")):
+        sentences = [cleaned_text]
+
     step = max_chunk_size - overlap
     chunks = []
     start = 0
     while start < len(sentences):
-        chunks.append(" ".join(sentences[start : start + max_chunk_size]))
+        chunk = " ".join(
+            sentence.strip()
+            for sentence in sentences[start : start + max_chunk_size]
+            if sentence.strip()
+        ).strip()
+        if chunk:
+            chunks.append(chunk)
         if start + max_chunk_size >= len(sentences):
             break
         start += step

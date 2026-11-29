@@ -623,3 +623,81 @@ Creating embeddings for chunks instead of full documents lets us find specific r
 ```text
 This is very similar to the embeddings we created for full documents, but it's a little trickier because we need to map chunks back to their original documents.
 ```
+
+### Chunked Edge Cases
+
+Chunking seems straightforward until you, implement it on real data. Human writing has seemingly infinite edge cases. The way to get reliable chunks is to create them and manually inspect the results. That's a lot.
+
+Real documents are messy, for example
+- __Tables:__ Text gets jumbled when extracted from spreadsheets or PDFs.
+- __Multi-page paragraphs:__ A paragraph chunk-splitter can still create massive chunks.
+- __Headers/footers:__ The same boilerplate text appears in every chunk.
+- __Images:__ Alt text or captions get mixed into unrelated content.
+
+With PDFs, you might run into problems like these:
+- __Column layouts:__ Text from different columns gets merged incorrectly.
+- __Weird spacing:__ "The  movie    Ted    is    great"
+- __Missing line breaks:__ Sentences run together without spaces.
+- __Font artifacts:__ Special characters appear as random symbols.
+
+With rich text formats like Markdown and HTML, you might see:
+- __Code blocks:__ Programming examples break semantic boundaries.
+- __Lists:__ Bullet points that are split across chunks lose context.
+- __Quotes:__ Long quotations get separated from their attribution.
+- __References:__ Citations appear without the content they reference.
+
+Say we have this movie review:
+```text
+Movie Review: Ted                    Page 1 of 3
+
+Ted is a 2012 comedy film that follows John Bennett's relationship with his talking teddy bear.
+
+Plot Summary                         Special Effects
+The film explores themes of          The CGI work that brought
+friendship and responsibility.       Ted to life was groundbreaking.
+
+Rating: 4/5 stars                   © 2023 Movie Reviews Inc.
+```
+
+A poor chunking algorithm might produce chunks like these:
+- Chunk 1: `"Movie Review: Ted Page 1 of 3 Ted is a"`
+- Chunk 2: `"2012 comedy film that follows John Bennett's Plot Summary"`
+- Chunk 3: `"The film explores themes of The CGI work that"`
+
+The chunks are completely broken due to PDF layout issues. The best approach to identifying the issues with your data is:
+- Manually review chunks from different document types
+- Manually review more chunks from different document types
+- ...
+
+### ColBERT
+
+Semantic chunking with overlap works well for most situations. But researchers have developed more sophisticated approaches that can be even more effective, although they're much more complex to implement from scratch.
+
+In __ColBERT__, a document is represented by many contextual token embeddings instead of one embedding for the whole document.
+
+Regular chunking creates one embedding for an entire chunk:
+- "Ted is a 2012 comedy about John Bennett and his talking teddy bear who must choose between childhood and adult responsibilities"
+
+Whereas ColBERT creates many embeddings per document, with each token contextualized:
+- "Ted" (the main character)
+- "comedy" (the genre)
+- "John" (the human character)
+- "responsibilities" (related to growing up)
+
+ColBERT is an example of multi-vector retrieval (MVR), where a document or chunk is represented by multiple vectors, such as one per token, rather than a single vector per chunk.
+
+The tradeoff: ColBERT requires more storage and compute because each document stores many vectors.
+
+### Late Chunking
+
+Late chunking is another advanced chunking technique. Instead of chunking first and embedding each chunk in isolation, it runs the embedding model over the full document (or as much as the model can handle), then creates chunk embeddings based on token embeddings that already saw the broader context.
+
+Each chunk can carry more meaningful context because the model has seen how its words fit into the larger document. "Bear" in a Ted review means a different kind of bear than "bear" in a nature documentary.
+
+Regular chunking handles most real-world applications effectively.
+
+Advanced methods (like ColBERT or late chunking) are worth considering when:
+- You need extremely precise search results.
+- You have significant compute and storage resources at your disposal ([7 trillion dollars? please?](https://news.ycombinator.com/item?id=39310563)).
+- Standard approaches aren't meeting your accuracy requirements.
+- You're working with complex, nuanced text where context is critical.
