@@ -1000,3 +1000,92 @@ Fine-Tuning Cross-Encoders:
 The second major advantage of cross-encoders is that they can be fine-tuned on your specific domain relatively easily. You can train them on your own query-document pairs to learn the exact relevance patterns for your use case, and they are cheaper and faster than LLMs.
 
 A fast way to get up and running with a re-ranker is to use the `Cohere API` or one of its competitors. Typically these APIs use cross-encoders.
+
+## Evaluation
+
+### Manual Evaluation
+
+You can't improve a search system if you don't know how it's performing. Metrics are great, but:
+- Evaluation criteria are always imperfect.
+- LLMs often cause unexpected results.
+- You need to develop intuition about the kinds of ways your search can fail.
+
+So manually testing your search is actually really important as a first step. I run test queries and ask myself the following questions about the results:
+- What's here that shouldn't be?
+- What's not here that should be?
+- Would I click on these results?
+
+That's a great starting point, but go even deeper and really think critically about the results. There are many "technically correct" results that are still not ideal. The correct search results depends on what you're looking for – there is no universal truth. Here's some scenarios to consider:
+- If a user searched for "Gods Among Men," would "Thor" or "Mortal Kombat" be more likely to appeal to the average user?
+- If a user searched for "Dinosaur," and the top 10 results were "The Land Before Time" 1–10, with "Jurassic Park" at #11, would that be a good result (even though it makes sense technically)?
+
+And consider some additional factors:
+- Did the result give you enough information to know whether the movies are relevant?
+- Would it be better to return fewer results because the last few usually aren't relevant?
+- Would it be better to return more results because there are more highly relevant options that just missed the cutoff?
+
+### Golden Dataset
+
+It's important to have actual criteria for evaluating our search system – we want some kind of numerical score that we can work to improve over time.
+
+And the foundation of any good evaluation is __curated test data__; we'll call it a "__golden dataset__." It should contain:
+- __Queries:__ Real user questions
+- __Relevant documents:__ Known correct answers
+
+A single "golden dataset" is useful because it offers:
+- Consistent evaluation across experiments
+- Automated testing of search improvements
+- Baseline comparison between different methods
+
+You will probably need a domain expert!
+- If you're building a movie database, you might need a movie critic or film studies expert.
+- If you're building a legal case-study search engine, you need a lawyer or legal expert.
+- If you're building a medical search engine, you need a doctor or medical professional.
+
+The point is you need someone who knows the data well enough to curate a set of "correct" matches for a set of plausible queries.
+
+### Precision Metrics
+
+Okay, so your search system can return 100 movies about "bears," but how many are actually relevant?
+
+That's what precision measures. It's a simple formula:
+```text
+precision = relevant_retrieved / total_retrieved
+```
+
+If you return 10 movies but only 7 are relevant, your precision is:
+```text
+7/10 = 0.7 = 70%
+```
+
+Higher precision = less junk in the results.
+
+"Precision@K" or "P@K" is a common metric that measures precision for the top K results returned by a search system. Users only look at the top __K__ results, so we just focus on those.
+
+### Recall Metrics
+
+__Precision asks:__ "How much of what you found is relevant?"
+__Recall asks:__ "How much of what's relevant did you find?"
+
+Recall measures completeness. It tells you what percentage of all relevant documents you actually retrieved.
+```text
+recall = relevant_retrieved / total_relevant
+```
+
+Imagine searching for "family friendly bear movies":
+- Your database contains 8 family-friendly bear movies in total
+- Your search returns only 5 movies
+- 4 of those 5 are actually family-friendly bear movies
+
+Recall = 4 relevant retrieved / 8 total relevant = 50%
+
+You found half of the relevant movies, but missed the other half!
+
+Why Should We Care About Recall?
+1. __Thoroughness:__ Users expect to find what exists. Missing relevant content creates poor user experience.
+2. __Pipeline performance:__ In multi-stage systems, low recall in early stages is fatal. Your expensive re-ranker can't fix what was never retrieved.
+3. __Critical applications:__ Medical research, legal discovery, and safety systems need high recall – missing important information has consequences.
+
+The tradeoff:
+Higher recall often means lower precision. Retrieving more documents increases the chance of including irrelevant ones.
+The key is finding the right balance for your use case. This is as much of a product question as it is a technical one.
