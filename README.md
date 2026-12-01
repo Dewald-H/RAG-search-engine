@@ -1262,3 +1262,63 @@ Different questions need different approaches:
 - Opinion: "What's the best bear movie?" → Subjective reasoning
 
 As such, you should write your system prompt so that the LLM has a sense of how to answer each type of question and you could even include examples of good responses to the different types of questions.
+
+## Agentic
+
+### Recursive RAG
+
+Think about how you search for your car keys. You check the kitchen – darn, not there.
+
+You ask your someone if they've seen them, and they mention you drove yesterday. That gives you a clue! You use that information to check near the front door or in your jacket pocket.
+
+This is an example of recursive search – using what you found (or didn't find) to guide your next search.
+
+Imagine someone asks: "What's the budget of the highest-grossing bear movie?"
+
+Your first search finds: "The Jungle Book made $966 million at the box office!"
+
+Great! But wait... they asked for the budget, not the revenue.
+
+A simple one-shot prompt might give up here. Recursive RAG says: "Hmm, I found the movie but not the budget. Now let me search specifically for 'Jungle Book production budget.'"
+
+Which is exactly how a human would approach the task!
+
+### Agentic Search
+
+An "agent" is just tool calls in a for loop.
+
+Recursive RAG is like a simple AI agent, and we can make it more "agentic" by giving it more tools to use in its loop. We could even break up our step-by-step RAG pipeline into a set of tools, and allow the LLM to "run" the pipeline in the order it thinks is best for a given query.
+
+```python
+while not done:
+    # Choose tool based on what we learned
+    tool = pick_next_tool(previous_results)
+    # Search with that tool
+    results = tool.search(query)
+    # Update our knowledge
+    previous_results.append(results)
+```
+
+The magic is in pick_next_tool() – it looks at what we found and decides what to do next. Imagine we had these tools:
+- __Keyword search:__ Finds movies by keywords
+- __Semantic search:__ Finds movies by meaning, even when the words don't match
+- __Regex search:__ Finds movies by matching text patterns like "bear attack" or "wilderness survival"
+- __Genre search:__ Filters movies by specific genres like horror, adventure, or drama
+- __Actor search:__ Finds movies starring specific actors like Leonardo DiCaprio or Hugh Jackman
+
+For example, say we ask our RAG agent:
+```text
+"Find scary bear movies that were in a forest"
+```
+1. It picks the genre search tool first to narrow down to horror/thriller movies.
+2. Then it uses regex search to find bear-related titles.
+3. It uses another regex search to find movies that also mention "forest."
+4. It uses semantic search to find movies about related terms like "wilderness" or "survival."
+5. Finally, it uses all the results to generate a summary with citations.
+
+Each tool choice is influenced by the previous results, and is chosen for the specific query and results, rather than having the order preprogrammed in advance. That's how a human using a search engine would do it, after all!
+
+One final note: adding a real-time LLM to search does make it a lot slower, and agentic loops? Even more so. Only use this approach when you really need that extra bit of intelligence and flexibility
+
+This project, however, does not implement agentic RAG.
+
