@@ -1149,3 +1149,116 @@ An LLM as a judge is not going to be as good as a human expert, so why use one?
 - __Speed and scale:__ You can evaluate much larger datasets faster. This means for critical tasks, you can use an LLM as a judge in production to catch possible bad answers before they're provided to the user.
 - __Cost:__ While human experts are better and necessary, they can't look at every single result. LLMs can be helpful in finding problematic areas so that the human experts know where to focus.
 - __Development:__ It would be hard to develop a search system if you had to ask an expert if each change helped. In many domains, such as legal or medical, a carefully created LLM judge may be more accurate than a software engineer.
+
+## Augmented Generation
+
+Retrieval-Augmented Generation (RAG) combines search with LLM generation. Instead of asking an LLM to generate answers from its training data alone, we:
+1. __Retrieve__ relevant documents using search
+2. __Augment__ the LLM's context with those documents
+3. __Generate__ responses based on the retrieved information
+
+This gives us (in principle) the best of both worlds:
+- __Accurate__ information from our search
+- __Natural__ language responses from LLMs
+
+The RAG Pipeline:
+
+1. The user enters a query.
+2. The search system retrieves relevant documents.
+3. The LLM processes the query and retrieved documents.
+    - Summarizes information
+    - Answers questions
+4. The generated response is returned to the user.
+
+### LLM Summarization
+
+Oftentimes agmented generation generates summaries of the results. (You've probably seen this with Google's "AI overview" at the top of search results!)
+
+What makes a good summary depends on your users' needs. For example, a movie summary for a parent looking for family content should ideally emphasize themes and age-appropriateness, while a summary of the same movie for a film critic should focus on artistic merit and technical achievements. In other words who your target user is will influence what a good summary looks like.
+
+
+A single document tells one version of a story. Multiple documents can give more points of view.
+
+When users search, they get many results:
+- Some documents have parts of the needed information.
+- Some documents have wrong or conflicting information.
+- Documents have different (sometimes biased) perspectives on the information.
+
+LLMs usually do a good job of synthesizing all this into one coherent answer. For example:
+
+Query: `"bear movies for kids"`
+
+Search Results:
+1. Paddington – Polite bear, marmalade, family-friendly
+2. Brother Bear – Animated Disney, transformation story
+3. The Jungle Book – Baloo the bear, musical numbers
+4. We Bare Bears – TV series, modern setting
+
+Summary:
+```text
+"For family-friendly bear movies, Paddington offers a polite British bear perfect for young children, while Disney's Brother Bear provides beautiful animation with meaningful life lessons. The Jungle Book features the lovable Baloo with catchy songs, and We Bare Bears brings bears into a modern cartoon series format. All are rated G or PG with positive messages."
+```
+
+### Conflict Resolution in Summaries
+
+Documents often disagree – especially if the types of documents you're searching through are user-generated.
+
+Think about movie reviews for example. Not all reviews of the same movie are going to agree on all points, and you want your LLM summary to give a balanced view of the resulting documents.
+
+Factual conflicts:
+- Doc 1: "Released in 2014"
+- Doc 2: "Released in 2015"
+
+Opinion conflicts:
+- Doc 1: "Masterpiece of cinema"
+- Doc 2: "Overrated and boring"
+
+Emphasis conflicts:
+- Doc 1: "Focuses on action scenes"
+- Doc 2: "Focuses on emotional journey"
+
+One way to get better performance surrounding conflicts is to build an entire LLM-step into your pipeline that simply identifies any conflicts in the results before attempting to summarize them.
+
+This project does not do that a curated dataset of movies was used, not user-generated reviews; but it's still an important concept to understand.
+
+### Adding Citations
+
+A summary without sources is just __claims without evidence__. Lack of citations is one of the primary reasons users don't trust AI-generated content.
+
+We add citations to our summary so users can verify and explore further. Citations matter for:
+- __Trust:__ Users can verify claims
+- __Exploration:__ Jump to full sources
+- __Attribution:__ Credit original content
+- __Legal:__ Avoid plagiarism issues
+
+The simplest approach is to have the LLM keep track of all the sources during summarization, in other words, just asking the model to include sources in its output:
+```text
+Write a summary that answers the query.
+Cite the sources I've given you using the format 1, 2, etc. when referencing them.
+```
+
+Expected LLM output is now:
+```text
+"The most intense bear attacks occur in The Revenant [1] where Hugh Glass is
+mauled by a grizzly, and Backcountry [3] which depicts a true story of a camping
+trip gone wrong."
+```
+
+### Question Answering
+
+The most common use case for RAG is __question answering__, which is only slightly different from summarization.
+
+Users ask questions, and we generate direct answers from the retrieved documents. Remember, traditional search returns __documents__. Users are then expected to poke through those documents to find answers on their own.
+
+Question answering simplifies the whole process by just returning the answer.
+
+User query: "What year was The Revenant released?"
+-  Search: List of movie documents...
+- RAG (question answering): "2015"
+
+Different questions need different approaches:
+- Factual: "When was The Revenant released?" → Direct answer
+- Analytical: "Which bear movies are most intense?" → Comparison required
+- Opinion: "What's the best bear movie?" → Subjective reasoning
+
+As such, you should write your system prompt so that the LLM has a sense of how to answer each type of question and you could even include examples of good responses to the different types of questions.
