@@ -1322,3 +1322,81 @@ One final note: adding a real-time LLM to search does make it a lot slower, and 
 
 This project, however, does not implement agentic RAG.
 
+## Multimodal
+
+### Multimodal Search
+
+Search has a problem: users don't always ask with text. Instead of typing, "What should I do if my leg is turning purple?" they want to ask, "What should I do?" and upload a photo of their purple leg.
+
+Some LLMs are multimodal: they can understand both text and images, which opens up new search possibilities. One way to handle non-text input in RAG is __multimodal query rewriting__. It's as easy as it sounds: we ask the LLM to do the rewrite.
+
+```text
+Analyze this image and rewrite the text query for better search results.
+
+Image: Uploaded image
+
+Text Query: "{text_query}"
+
+Instructions:
+- Describe what you see in the image
+- Combine visual and textual information
+- Generate searchable keywords
+- Focus on movie-specific details (actors, scenes, style)
+```
+
+### Multimodal Embeddings
+
+Ok, so query rewriting works, but it's not really multimodal search. We're summarizing an image into text, and as they say, "a picture is worth a thousand words"... so it's lossy compression.
+
+If we want true multimodal semantic search, we need to map both modalities into the __same vector space__. Images and text are fundamentally different:
+- Images: Pixels, colors, shapes, spatial relationships
+- Text: Words, syntax, semantics, sequential patterns
+
+But we want them to represent semantic meaning in the same space.
+
+Multimodal models learn this mapping through __contrastive learning__:
+1. __Paired data:__ Images with their descriptions
+    - A photo of a bear → "A brown bear in the forest"
+    - Movie poster → "The Revenant movie poster"
+2. __Training objective:__ Make matching pairs close, and non-matching pairs far apart
+    - Bear image + "bear" text = high similarity
+    - Bear image + "car" text = low similarity
+3. __Shared space:__ Both images and text get encoded into the same vector dimensions
+
+In this process, images and text are encoded separately and turned into embeddings by different encoder models: one that takes tokenized text as input, and one that takes pixel values.
+
+The encoders are trained together so matching image/text pairs have embeddings that are as similar as possible, and non-matching pairs are as dissimilar as possible. If the encoders weren't trained together, their embeddings wouldn't line up in the same useful space.
+
+That's what contrastive learning does: it trains models by comparing outputs against each other, rather than by predicting labels directly.
+
+The Result:
+After training, both modalities live in the same space:
+- Image of a bear → `[0.8, -0.2, 0.5, ...]`
+- Text "bear" → `[0.7, -0.1, 0.6, ...]`
+- Text "car" → `[-0.3, 0.9, -0.4, ...]`
+
+The bear image and "bear" text are __semantically similar__ despite being different data types.
+
+This project does not train a model from scratch, but it's important to understand how this stuff works under the hood as you build search systems that use it!
+
+### Image Embeddings
+
+#### CLIP
+
+One family of models that's well suited to connecting images and text is CLIP (Contrastive Language-Image Pretraining). OpenAI trained CLIP on a huge dataset of image-caption pairs collected from the internet.
+
+The result is a model that can retrieve images from text queries, or retrieve text from image queries. Embeddings for both data types are created in the same vector space.
+
+There are also versions of the model that can be run locally, offering privacy, convenience, and other advantages.
+
+#### Local Model Limitations
+
+Local models are a great way to experiment, learn, and develop, but they come with size and capability constraints.
+
+For reference, large frontier LLMs can require hundreds of GB of memory to run. Most laptops can't handle something that large, but public APIs for the major LLMs are widely accessible. We use OpenRouter's free model router for hosted LLM calls.
+
+Multimodal embedding models have the same tradeoff between local deployment and model capabilities – except public APIs are less widespread.
+
+## Conclusion
+
+This project brought together keyword, semantic, hybrid, and multimodal search with LLM-powered generation and evaluation. Thanks to [Boot.dev](https://www.boot.dev/) for the course and the hands-on journey through building a RAG search engine.

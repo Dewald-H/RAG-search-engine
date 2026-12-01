@@ -11,4 +11,5 @@ dependencies = [
     "sentence-transformers>=6.3.0",
     "python-dotenv>=1.2.4",
     "openai>=3.60.0",
+    "pillow>=12.3.0",
 ]
